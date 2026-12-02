@@ -26,6 +26,18 @@ import {
   deleteInvestmentTransaction as apiDeleteInvTx,
   type InvestmentTransaction,
 } from "@/lib/data";
+import {
+  buildPortfolio,
+  isSell,
+  quoteSymbolFor,
+  type PortfolioSummary,
+  type Quote,
+} from "@/lib/portfolio";
+
+// Portfolio types and the symbol helper live in @/lib/portfolio (pure, tested);
+// re-exported so existing imports from this hook keep working.
+export type { PortfolioHolding, PortfolioSummary, Quote } from "@/lib/portfolio";
+export { quoteSymbolFor };
 
 // ── Derived record type (client-side computed) ──
 export interface MonthlyRecord {
@@ -68,40 +80,6 @@ export interface MonthlyIncomeAgg {
   total: number; // USD total
   bySource: Record<string, number>; // e.g. { Kufar: 1580, TokMedia: 4026 }
   expenseAdjustment: number;
-}
-
-export interface Quote {
-  price: number;
-  currency: string;
-  name: string | null;
-  asOf: number;
-}
-
-export interface PortfolioHolding {
-  ticker: string;
-  currency: string; // native currency of the position
-  symbol: string; // quote symbol used for pricing
-  shares: number;
-  cost: number; // native: Σ(price × shares + fee)
-  price: number | null; // latest native price, null while unpriced
-  value: number; // native; falls back to cost while unpriced
-  gain: number; // native
-  costUsd: number;
-  valueUsd: number;
-  gainUsd: number;
-  share: number; // 0-100, of total value
-  priced: boolean;
-}
-
-export interface PortfolioSummary {
-  holdings: PortfolioHolding[];
-  totalCostUsd: number;
-  totalValueUsd: number;
-  gainUsd: number;
-  gainPct: number;
-  quotes: Record<string, Quote>;
-  quotesUpdatedAt: number | null;
-  hasPositions: boolean;
 }
 
 export interface UseFinanceDataReturn {
@@ -160,13 +138,6 @@ function getLastDayOfMonth(year: number, month: number): string {
   // month is 1-indexed; Date uses 0-indexed months, so month+1 day 0 = last day of month
   const d = new Date(year, month, 0);
   return `${year}-${String(month).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-// Yahoo symbol for a position: explicit override, else EUR listings on Xetra.
-export function quoteSymbolFor(tx: { ticker: string; currency: string; quote_symbol?: string | null }): string {
-  if (tx.quote_symbol) return tx.quote_symbol.toUpperCase();
-  const t = tx.ticker.toUpperCase();
-  return tx.currency === "EUR" ? `${t}.DE` : t;
 }
 
 export function useFinanceData(): UseFinanceDataReturn {
@@ -331,7 +302,8 @@ export function useFinanceData(): UseFinanceDataReturn {
 
   // ── Live stock/ETF quotes for the portfolio (same Yahoo pipeline as FX) ──
   const quoteSymbols = useMemo(
-    () => Array.from(new Set(invTxRows.map((tx) => quoteSymbolFor(tx)))).sort(),
+    // Prices come from the buy rows (they carry the symbol); sells add nothing to fetch.
+    () => Array.from(new Set(invTxRows.filter((tx) => !isSell(tx)).map((tx) => quoteSymbolFor(tx)))).sort(),
     [invTxRows]
   );
   const refreshQuotes = useCallback(async () => {
@@ -363,7 +335,7 @@ export function useFinanceData(): UseFinanceDataReturn {
     };
   }, [refreshQuotes]);
 
-  // ── Portfolio: aggregate purchases per ticker, valued at live quotes ──
+  // ── Portfolio: replay buys and sells (average cost), value open shares at live quotes ──
   const portfolio = useMemo((): PortfolioSummary => {
     const toUsd = (amount: number, currency: string) => {
       if (currency === "EUR") return amount * usdEurRate;
@@ -371,39 +343,7 @@ export function useFinanceData(): UseFinanceDataReturn {
       if (currency === "BYN") return amount / bynUsdRate;
       return amount; // USD
     };
-    const byTicker = new Map<string, { ticker: string; currency: string; symbol: string; shares: number; cost: number }>();
-    for (const tx of invTxRows) {
-      const key = tx.ticker.toUpperCase();
-      const h = byTicker.get(key) ?? { ticker: key, currency: tx.currency, symbol: quoteSymbolFor(tx), shares: 0, cost: 0 };
-      h.shares += Number(tx.shares);
-      h.cost += Number(tx.price) * Number(tx.shares) + Number(tx.fee ?? 0);
-      byTicker.set(key, h);
-    }
-    const rows = Array.from(byTicker.values()).map((h) => {
-      const q = quotes[h.symbol];
-      const price = q && q.price > 0 ? q.price : null;
-      const value = price !== null ? price * h.shares : h.cost;
-      const gain = value - h.cost;
-      const costUsd = toUsd(h.cost, h.currency);
-      const valueUsd = toUsd(value, h.currency);
-      return { ...h, price, value, gain, costUsd, valueUsd, gainUsd: valueUsd - costUsd, share: 0, priced: price !== null };
-    });
-    const totalValueUsd = rows.reduce((s, r) => s + r.valueUsd, 0);
-    const totalCostUsd = rows.reduce((s, r) => s + r.costUsd, 0);
-    const holdings: PortfolioHolding[] = rows
-      .map((r) => ({ ...r, share: totalValueUsd > 0 ? (r.valueUsd / totalValueUsd) * 100 : 0 }))
-      .sort((a, b) => b.valueUsd - a.valueUsd);
-    const gainUsd = totalValueUsd - totalCostUsd;
-    return {
-      holdings,
-      totalCostUsd,
-      totalValueUsd,
-      gainUsd,
-      gainPct: totalCostUsd > 0 ? (gainUsd / totalCostUsd) * 100 : 0,
-      quotes,
-      quotesUpdatedAt,
-      hasPositions: holdings.length > 0,
-    };
+    return buildPortfolio(invTxRows, quotes, toUsd, quotesUpdatedAt);
   }, [invTxRows, quotes, quotesUpdatedAt, usdEurRate, plnUsdRate, bynUsdRate]);
 
   // ── Compute virtual current-month assets: LIQUID accounts + portfolio at market ──
@@ -418,8 +358,11 @@ export function useFinanceData(): UseFinanceDataReturn {
       }, 0);
   }, [accountRows, plnUsdRate, usdEurRate, bynUsdRate]);
   const liveAssets = liveCash + portfolio.totalValueUsd;
-  // Unrealized P/L carried inside liveAssets; the expense math strips it back out.
-  const liveInvestmentGain = portfolio.gainUsd;
+  // Cumulative investment P/L = unrealized (inside liveAssets) + realized (already
+  // back in cash after a sale). The expense math strips it out, so neither market
+  // moves nor sales ever read as spending. Equals the unrealized P/L until the
+  // first sale, so snapshots stored before sells existed stay consistent.
+  const liveInvestmentGain = portfolio.totalGainUsd;
 
   // ── Compute virtual current-month liabilities from debts ──
   const liveLiabilities = useMemo(() => {

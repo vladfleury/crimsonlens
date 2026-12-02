@@ -282,16 +282,18 @@ export async function deleteIncomeTransaction(id: number) {
   if (error) throw error;
 }
 
-// ── Investment Transactions (one row per purchase; prices are fetched live) ──
+// ── Investment Transactions (one row per buy or sell; prices are fetched live) ──
 
 export interface InvestmentTransaction {
   id: number;
   date: string;
   ticker: string;
   currency: string;
-  price: number; // bought at, native currency
-  shares: number;
+  price: number; // per share, native currency (bought at / sold at)
+  shares: number; // always positive; side says the direction
   fee: number; // native currency
+  side?: "buy" | "sell"; // null/absent = buy
+  fx_rate?: number | null; // sells: USD per 1 unit of currency when logged
   quote_symbol?: string | null; // Yahoo symbol override, e.g. VUAA.DE
   notes?: string | null;
   created_at?: string;
@@ -313,6 +315,8 @@ export async function insertInvestmentTransaction(tx: {
   price: number;
   shares: number;
   fee: number;
+  side?: "buy" | "sell";
+  fx_rate?: number | null;
   quote_symbol?: string | null;
   notes?: string | null;
 }) {

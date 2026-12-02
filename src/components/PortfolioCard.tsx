@@ -25,7 +25,9 @@ export default function PortfolioCard() {
           <div className="text-[11px] font-semibold uppercase text-[var(--text-muted)]" style={{ ...heading, letterSpacing: "0.09em" }}>
             Portfolio
           </div>
-          <div className="mt-1 text-xs text-[var(--text-faint)]">No investments yet</div>
+          <div className="mt-1 text-xs text-[var(--text-faint)]" style={nums}>
+            {portfolio.hasSales ? `All positions closed · realized ${fmtSigned(portfolio.realizedUsd)}` : "No investments yet"}
+          </div>
         </div>
         <Link href="/portfolio" className="flex-shrink-0 rounded-full border border-dashed border-[var(--border)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors">
           + Add purchase
@@ -34,7 +36,7 @@ export default function PortfolioCard() {
     );
   }
 
-  const { holdings, totalValueUsd, totalCostUsd, gainUsd, gainPct, quotesUpdatedAt } = portfolio;
+  const { holdings, totalValueUsd, totalCostUsd, gainUsd, gainPct, quotesUpdatedAt, hasSales, realizedUsd } = portfolio;
   const up = gainUsd >= 0;
   const top = holdings.slice(0, 3);
   const rest = holdings.length - top.length;
@@ -71,10 +73,16 @@ export default function PortfolioCard() {
         >
           {up ? "▲" : "▼"} {fmtSigned(gainUsd)} · {fmtPct(gainPct)}
         </span>
-        <span className="text-xs text-[var(--text-muted)]">all time</span>
+        <span className="text-xs text-[var(--text-muted)]">{hasSales ? "unrealized" : "all time"}</span>
       </div>
       <div className="mt-1.5 text-xs text-[var(--text-muted)]" style={nums}>
         Paid <b className="text-[var(--text-secondary)]" style={heading}>{fmtMoney(totalCostUsd)}</b> · {holdings.length} {holdings.length === 1 ? "holding" : "holdings"}
+        {hasSales && (
+          <>
+            {" · realized "}
+            <b style={{ ...heading, color: realizedUsd >= 0 ? "var(--accent-green-strong)" : "var(--accent-red-strong)" }}>{fmtSigned(realizedUsd)}</b>
+          </>
+        )}
       </div>
 
       <div
