@@ -78,6 +78,7 @@ export default function PortfolioPage() {
   };
   const fees = investmentTransactions.reduce((s, tx) => s + toUsd(Number(tx.fee ?? 0), tx.currency), 0);
   const sellCount = investmentTransactions.filter((tx) => isSell(tx)).length;
+  const saleFees = investmentTransactions.filter((tx) => isSell(tx)).reduce((s, tx) => s + toUsd(Number(tx.fee ?? 0), tx.currency), 0);
   const buyCount = investmentTransactions.length - sellCount;
   const up = portfolio.gainUsd >= 0;
   const rUp = portfolio.realizedUsd >= 0;
@@ -168,7 +169,7 @@ export default function PortfolioPage() {
             label="Realized P/L"
             value={portfolio.hasSales ? `${rUp ? "▲" : "▼"} ${fmtSigned(portfolio.realizedUsd)}` : fmtMoney(0)}
             valueColor={portfolio.hasSales ? (rUp ? "var(--accent-green-strong)" : "var(--accent-red-strong)") : undefined}
-            sub={portfolio.hasSales ? `${sellCount} ${sellCount === 1 ? "sale" : "sales"} · fees ${fmtMoney(fees)}` : "No sales yet"}
+            sub={portfolio.hasSales ? `${sellCount} ${sellCount === 1 ? "sale" : "sales"}${saleFees > 0 ? ` · sale fees ${fmtMoney(saleFees)}` : ""}` : "No sales yet"}
           />
         </div>
 
