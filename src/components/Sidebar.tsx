@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "@/hooks/ThemeContext";
+import { useAuth } from "@/hooks/AuthContext";
 
 const SIDEBAR_COLOR = "var(--sidebar-bg)";
 
@@ -54,6 +55,7 @@ const navItems = [
 export default function Sidebar() {
   const pathname = usePathname();
   const { theme, toggle } = useTheme();
+  const { status, email, signOut } = useAuth();
   const BG_VAR = "var(--bg)";
 
   return (
@@ -148,14 +150,37 @@ export default function Sidebar() {
         >
           N
         </div>
+        {status === "owner" && (
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            aria-label="Sign out"
+            title={email ? `Sign out (${email})` : "Sign out"}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--sidebar-idle-text)] hover:text-white transition-colors"
+            style={{ backgroundColor: "rgba(255,255,255,0.06)" }}
+          >
+            <SignOutIcon />
+          </button>
+        )}
       </div>
     </aside>
+  );
+}
+
+function SignOutIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
   );
 }
 
 /* ── Mobile bottom tab bar (iOS-style liquid glass) ── */
 export function MobileTabBar() {
   const pathname = usePathname();
+  const { status, signOut } = useAuth();
 
   return (
     <nav
@@ -190,6 +215,21 @@ export function MobileTabBar() {
             </li>
           );
         })}
+        {status === "owner" && (
+          <li className="shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm("Sign out of CrimsonLens?")) void signOut();
+              }}
+              aria-label="Sign out"
+              className="flex items-center justify-center w-10 h-11 rounded-2xl"
+              style={{ color: "rgba(244,238,227,0.55)" }}
+            >
+              <SignOutIcon />
+            </button>
+          </li>
+        )}
       </ul>
     </nav>
   );
