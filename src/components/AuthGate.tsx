@@ -131,12 +131,22 @@ function SetupBanner() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <div className="glass-card fixed z-[60] right-3 bottom-24 md:right-5 md:bottom-5 rounded-full pl-4 pr-1.5 py-1.5 flex items-center gap-3 max-w-[calc(100vw-24px)]">
+      {/* Own dark-glass styling: .glass-card forces position:relative, which would un-fix this pill. */}
+      <div
+        className="fixed z-[60] right-3 bottom-24 md:right-5 md:bottom-5 rounded-full pl-4 pr-1.5 py-1.5 flex items-center gap-3 max-w-[calc(100vw-24px)]"
+        style={{
+          background: "linear-gradient(180deg, rgba(20,20,20,0.86) 0%, rgba(10,10,10,0.80) 100%)",
+          backdropFilter: "blur(24px) saturate(160%)",
+          WebkitBackdropFilter: "blur(24px) saturate(160%)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          boxShadow: "0 1px 0 rgba(255,255,255,0.10) inset, 0 12px 28px -8px rgba(0,0,0,0.45)",
+        }}
+      >
         <span className="h-2 w-2 rounded-full bg-[var(--accent-gold)] shrink-0" aria-hidden="true" />
-        <span className="text-xs text-[var(--text)] font-medium">
-          Not protected<span className="hidden sm:inline"> · anyone with the link can view and edit</span>
+        <span className="text-xs font-medium" style={{ color: "#F4EEE3" }}>
+          Not protected<span className="hidden sm:inline" style={{ color: "rgba(244,238,227,0.6)" }}> · anyone with the link can view and edit</span>
         </span>
-        <button onClick={() => setOpen(true)} className="px-3 py-1.5 rounded-full bg-[var(--text)] text-[var(--bg)] text-xs font-semibold hover:opacity-90 transition-opacity">
+        <button onClick={() => setOpen(true)} className="px-3 py-1.5 rounded-full text-xs font-semibold hover:opacity-90 transition-opacity" style={{ backgroundColor: "#F4EEE3", color: "#121214" }}>
           Protect it
         </button>
       </div>
